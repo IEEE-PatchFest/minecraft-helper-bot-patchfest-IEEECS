@@ -1,6 +1,6 @@
 // minecraft-helper-bot / index.js
 // PatchFest Minecraft Helper Bot
-// Feature: Area-based mining automation
+// Features: Area mining + tool validation
 
 require("dotenv").config();
 const mineflayer = require("mineflayer");
@@ -21,14 +21,33 @@ bot.once("spawn", () => {
   bot.chat("🤖 Helper bot online! Commands: .hello | .mine <radius> | .stop");
 });
 
-bot.on("error", (err) => {
-  console.error("Bot error:", err);
-});
-
+bot.on("error", (err) => console.error("Bot error:", err));
 bot.on("end", () => {
   isMining = false;
   console.log("Bot disconnected");
 });
+
+// -------------------- TOOL MAPPING --------------------
+const TOOL_MAP = {
+  pickaxe: ["stone", "coal_ore", "iron_ore", "gold_ore", "diamond_ore", "cobblestone"],
+  shovel: ["dirt", "sand", "gravel", "clay"],
+  axe: ["oak_log", "birch_log", "spruce_log", "jungle_log", "acacia_log"]
+};
+
+function getRequiredTool(blockName) {
+  for (const tool in TOOL_MAP) {
+    if (TOOL_MAP[tool].includes(blockName)) {
+      return tool;
+    }
+  }
+  return null;
+}
+
+function findToolInInventory(toolType) {
+  return bot.inventory.items().find(item =>
+    item.name.includes(toolType)
+  );
+}
 
 // -------------------- MINING LOGIC --------------------
 async function mineArea(radius = 5) {
@@ -38,12 +57,12 @@ async function mineArea(radius = 5) {
   }
 
   isMining = true;
-  bot.chat(`⛏️ Starting mining within radius ${radius}...`);
+  bot.chat(`⛏️ Mining blocks within radius ${radius}...`);
 
   const origin = bot.entity.position;
-  const blocksToMine = [];
+  const targets = [];
 
-  // Scan nearby blocks manually
+  // Scan nearby blocks
   for (let x = -radius; x <= radius; x++) {
     for (let y = -2; y <= 2; y++) {
       for (let z = -radius; z <= radius; z++) {
@@ -53,22 +72,19 @@ async function mineArea(radius = 5) {
         const block = bot.blockAt(pos);
 
         if (block && block.name !== "air") {
-          blocksToMine.push(block);
+          targets.push(block);
         }
       }
     }
-    if (!isMining) break;
   }
 
-  // Mine nearest blocks first (more human-like)
-  blocksToMine.sort(
+  // Mine nearest blocks first
+  targets.sort(
     (a, b) =>
       a.position.distanceTo(origin) - b.position.distanceTo(origin)
   );
 
-  bot.chat(`⛏️ Found ${blocksToMine.length} blocks to mine`);
-
-  for (const block of blocksToMine) {
+  for (const block of targets) {
     if (!isMining) {
       bot.chat("🛑 Mining stopped.");
       break;
@@ -77,19 +93,35 @@ async function mineArea(radius = 5) {
     // Skip unreachable blocks
     if (block.position.distanceTo(bot.entity.position) > 4.5) continue;
 
+    const requiredTool = getRequiredTool(block.name);
+
+    if (requiredTool) {
+      const tool = findToolInInventory(requiredTool);
+
+      if (!tool) {
+        bot.chat(`⚠️ Cannot mine ${block.name}. Missing ${requiredTool}.`);
+        continue;
+      }
+
+      try {
+        await bot.equip(tool, "hand");
+      } catch {
+        bot.chat(`⚠️ Failed to equip ${requiredTool}.`);
+        continue;
+      }
+    }
+
     try {
       bot.chat(
-        `⛏️ Mining block at (${Math.floor(block.position.x)}, ${Math.floor(
+        `⛏️ Mining ${block.name} at (${Math.floor(block.position.x)}, ${Math.floor(
           block.position.y
         )}, ${Math.floor(block.position.z)})`
       );
 
       await bot.dig(block);
-      await bot.waitForTicks(5); // small delay to avoid spamming actions
+      await bot.waitForTicks(5);
     } catch (err) {
-      console.log(
-        `⚠️ Could not mine block at ${block.position.toString()}`
-      );
+      console.log(`⚠️ Mining failed for ${block.name}`);
     }
   }
 
@@ -106,8 +138,8 @@ bot.on("chat", (username, message) => {
   }
 
   if (message.startsWith(".mine")) {
-    const args = message.split(" ");
-    const radius = parseInt(args[1]) || 5;
+    const parts = message.split(" ");
+    const radius = parseInt(parts[1]) || 5;
     mineArea(radius);
   }
 
