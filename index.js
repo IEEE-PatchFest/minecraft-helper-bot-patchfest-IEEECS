@@ -9,13 +9,13 @@ const { pathfinder, Movements, goals } = require('mineflayer-pathfinder')
 // Create the bot instance
 const bot = mineflayer.createBot({
   host:"localhost",     
-  port: 53662,
+  port: 53662,//must be changed according to servers manually
   username:"PatchFestBot"
 });
 bot.loadPlugin(pathfinder)
 // Bot events
 bot.once("spawn", () => {
-  console.log("Bot successfully spawned into the world!");
+  bot.chat("Bot successfully spawned into the world! Type .help for a list of commands");
 });
 
 // Basic chat command listener
@@ -70,9 +70,16 @@ bot.on("chat", (username, message) => {
       )
     )
   }
-  if (message === '.ashley') {
+  if (message === '.ashley') { //refrence to the scene in "The Boys" where homelander says 'Ashley! look at me
       const pos = bot.players['FinalAsura'].entity.position.offset(0, bot.players['FinalAsura'].entity.height, 0)
 
       bot.lookAt(pos)
   }
+  if (message == '.coords'||message == '.whereami'){
+  
+    const pos = bot.entity.position
+    bot.chat(
+      ` My position: ${pos.x.toFixed(1)}, ${pos.y.toFixed(1)}, ${pos.z.toFixed(1)}`)
+}
+
 })
