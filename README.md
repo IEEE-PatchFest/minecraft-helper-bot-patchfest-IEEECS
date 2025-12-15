@@ -59,6 +59,20 @@ Command | Description
 
 More commands will be built by PatchFest participants.
 
+### Task Queue (new)
+You can queue automation commands and run them in order. Example usage in chat:
+
+```
+.queue .come 100 65 200    # enqueue a "come" task
+.queue .mine area 4       # enqueue a mining task
+.queue .throwall          # enqueue a throw-all-items task
+.run                      # start processing queued tasks sequentially
+.stop                     # abort current task and clear the queue
+.status                   # show queue status
+```
+
+The queue is FIFO, provides progress events, and reports friendly logs in chat and console.
+
 🧠 Future Vision / Roadmap
 
 Feature | Planned Enhancements
