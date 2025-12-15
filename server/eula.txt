@@ -1,1 +1,2 @@
-# Auto-accepted by helper\neula=true
+# By changing the value of eula to true you are indicating your agreement to the EULA (https://account.mojang.com/documents/minecraft_eula)
+eula=true

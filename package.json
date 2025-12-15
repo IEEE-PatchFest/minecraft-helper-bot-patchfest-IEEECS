@@ -3,10 +3,11 @@
   "version": "1.0.0",
   "main": "index.js",
   "scripts": {
-    "start": "node index.js"
+    "start": "node index.js",
+    "start-server": "powershell -ExecutionPolicy Bypass -File ./scripts/start-server.ps1"
   },
   "dependencies": {
     "dotenv": "^16.4.0",
-    "mineflayer": "^4.18.0"
+    "mineflayer": "github:PrismarineJS/mineflayer"
   }
 }
