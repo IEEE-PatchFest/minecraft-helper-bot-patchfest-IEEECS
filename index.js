@@ -1,10 +1,8 @@
 // minecraft-helper-bot / index.js
-// Feature: Action recording & replay system
+// Feature: Task queue & execution system
 
 require("dotenv").config();
 const mineflayer = require("mineflayer");
-const fs = require("fs");
-const path = require("path");
 
 // -------------------- BOT SETUP --------------------
 const bot = mineflayer.createBot({
@@ -13,106 +11,134 @@ const bot = mineflayer.createBot({
   username: process.env.MC_USERNAME || "PatchFestBot"
 });
 
-// -------------------- RECORDING STATE --------------------
-let isRecording = false;
-let recordingInterval = null;
-let recordingData = [];
-let lastRecordTime = null;
-
-const RECORD_DIR = path.join(__dirname, "recordings");
-const RECORD_FILE = path.join(RECORD_DIR, "replay.json");
+// -------------------- QUEUE STATE --------------------
+const taskQueue = [];
+let isRunning = false;
 
 // -------------------- BOT EVENTS --------------------
 bot.once("spawn", () => {
-  console.log("🤖 Bot spawned");
-  bot.chat("🤖 Bot online! Commands: .record start | .record stop | .replay");
+  console.log("🤖 Bot successfully spawned into the world!");
+  bot.chat("🤖 Bot online! Use .queue <task>, .run, .stop");
 });
 
 bot.on("error", (err) => console.error("Bot error:", err));
-bot.on("end", () => console.log("Bot disconnected"));
+bot.on("end", () => {
+  taskQueue.length = 0;
+  isRunning = false;
+  console.log("Bot disconnected");
+});
 
-// -------------------- RECORDING LOGIC --------------------
-function startRecording() {
-  if (isRecording) {
-    bot.chat("⚠️ Already recording.");
-    return;
-  }
+// -------------------- TASK DEFINITIONS --------------------
 
-  if (!fs.existsSync(RECORD_DIR)) {
-    fs.mkdirSync(RECORD_DIR);
-  }
-
-  isRecording = true;
-  recordingData = [];
-  lastRecordTime = Date.now();
-
-  bot.chat("⏺️ Recording started.");
-
-  recordingInterval = setInterval(() => {
-    const now = Date.now();
-    const delay = now - lastRecordTime;
-    lastRecordTime = now;
-
-    const pos = bot.entity.position;
-
-    recordingData.push({
-      delay,
-      position: {
-        x: pos.x,
-        y: pos.y,
-        z: pos.z
-      }
-    });
-  }, 500);
+// Example task: move (simulated)
+function createMoveTask(x, y, z) {
+  return {
+    name: "move",
+    args: [x, y, z],
+    execute: async () => {
+      bot.chat(`🚶 Moving to (${x}, ${y}, ${z})`);
+      await bot.waitForTicks(40); // simulate movement delay
+    }
+  };
 }
 
-function stopRecording() {
-  if (!isRecording) {
-    bot.chat("⚠️ Not recording.");
-    return;
-  }
-
-  clearInterval(recordingInterval);
-  isRecording = false;
-
-  fs.writeFileSync(RECORD_FILE, JSON.stringify(recordingData, null, 2));
-  bot.chat("⏹️ Recording stopped and saved.");
+// Example task: mine (simulated)
+function createMineTask(radius) {
+  return {
+    name: "mine",
+    args: [radius],
+    execute: async () => {
+      bot.chat(`⛏️ Mining area with radius ${radius}`);
+      await bot.waitForTicks(40); // simulate mining delay
+    }
+  };
 }
 
-async function replayRecording() {
-  if (!fs.existsSync(RECORD_FILE)) {
-    bot.chat("⚠️ No recording found.");
+// Example task: throw all items (simulated)
+function createThrowAllTask() {
+  return {
+    name: "throwall",
+    args: [],
+    execute: async () => {
+      bot.chat("📦 Throwing all items");
+      await bot.waitForTicks(20);
+    }
+  };
+}
+
+// -------------------- QUEUE EXECUTION --------------------
+async function runQueue() {
+  if (isRunning) {
+    bot.chat("⚠️ Queue already running.");
     return;
   }
 
-  const data = JSON.parse(fs.readFileSync(RECORD_FILE));
-  bot.chat("▶️ Replaying recording...");
-
-  for (const step of data) {
-    await new Promise((res) => setTimeout(res, step.delay));
-    bot.entity.position.set(
-      step.position.x,
-      step.position.y,
-      step.position.z
-    );
+  if (taskQueue.length === 0) {
+    bot.chat("📭 Queue is empty.");
+    return;
   }
 
-  bot.chat("✅ Replay finished.");
+  isRunning = true;
+  bot.chat(`▶️ Running ${taskQueue.length} tasks...`);
+
+  while (taskQueue.length > 0 && isRunning) {
+    const task = taskQueue.shift();
+
+    try {
+      bot.chat(`➡️ Executing task: ${task.name}`);
+      await task.execute();
+    } catch (err) {
+      console.log(`Task failed: ${task.name}`, err);
+      bot.chat(`⚠️ Task failed: ${task.name} (skipped)`);
+    }
+  }
+
+  isRunning = false;
+  bot.chat("✅ Task queue finished.");
 }
 
 // -------------------- CHAT COMMANDS --------------------
 bot.on("chat", (username, message) => {
   if (username === bot.username) return;
 
-  if (message === ".record start") {
-    startRecording();
+  const args = message.split(" ");
+
+  // Queue commands
+  if (args[0] === ".queue") {
+    const type = args[1];
+
+    if (type === "come" && args.length === 5) {
+      const [x, y, z] = args.slice(2).map(Number);
+      taskQueue.push(createMoveTask(x, y, z));
+      bot.chat("📌 Move task added to queue.");
+      return;
+    }
+
+    if (type === "mine" && args[2] === "area") {
+      const radius = parseInt(args[3]) || 5;
+      taskQueue.push(createMineTask(radius));
+      bot.chat("📌 Mine task added to queue.");
+      return;
+    }
+
+    if (type === "throwall") {
+      taskQueue.push(createThrowAllTask());
+      bot.chat("📌 Throw-all task added to queue.");
+      return;
+    }
+
+    bot.chat("❌ Invalid queue command.");
   }
 
-  if (message === ".record stop") {
-    stopRecording();
+  // Run queue
+  if (message === ".run") {
+    runQueue();
   }
 
-  if (message === ".replay") {
-    replayRecording();
+  // Stop & clear
+  if (message === ".stop") {
+    isRunning = false;
+    taskQueue.length = 0;
+    bot.chat("🛑 Queue stopped and cleared.");
   }
 });
