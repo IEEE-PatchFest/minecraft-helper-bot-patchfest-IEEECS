@@ -1,5 +1,5 @@
 // minecraft-helper-bot / index.js
-// Feature: Task queue & execution system
+// Feature: Structured error handling & stability improvements
 
 require("dotenv").config();
 const mineflayer = require("mineflayer");
@@ -11,134 +11,79 @@ const bot = mineflayer.createBot({
   username: process.env.MC_USERNAME || "PatchFestBot"
 });
 
-// -------------------- QUEUE STATE --------------------
-const taskQueue = [];
-let isRunning = false;
-
 // -------------------- BOT EVENTS --------------------
 bot.once("spawn", () => {
   console.log("🤖 Bot successfully spawned into the world!");
-  bot.chat("🤖 Bot online! Use .queue <task>, .run, .stop");
+  bot.chat("🤖 Bot online! Try .hello");
 });
 
-bot.on("error", (err) => console.error("Bot error:", err));
+// Global error handling
+bot.on("error", (err) => {
+  console.error("Bot error:", err.message);
+});
+
+bot.on("kicked", (reason) => {
+  console.error("Bot kicked:", reason);
+});
+
 bot.on("end", () => {
-  taskQueue.length = 0;
-  isRunning = false;
-  console.log("Bot disconnected");
+  console.log("Bot disconnected safely.");
 });
 
-// -------------------- TASK DEFINITIONS --------------------
-
-// Example task: move (simulated)
-function createMoveTask(x, y, z) {
-  return {
-    name: "move",
-    args: [x, y, z],
-    execute: async () => {
-      bot.chat(`🚶 Moving to (${x}, ${y}, ${z})`);
-      await bot.waitForTicks(40); // simulate movement delay
-    }
-  };
+// -------------------- SAFE HELPERS --------------------
+function safeChat(message) {
+  try {
+    bot.chat(message);
+  } catch (err) {
+    console.error("Failed to send chat message:", err.message);
+  }
 }
 
-// Example task: mine (simulated)
-function createMineTask(radius) {
-  return {
-    name: "mine",
-    args: [radius],
-    execute: async () => {
-      bot.chat(`⛏️ Mining area with radius ${radius}`);
-      await bot.waitForTicks(40); // simulate mining delay
-    }
-  };
+function isValidNumber(value) {
+  return typeof value === "number" && !isNaN(value) && isFinite(value);
 }
 
-// Example task: throw all items (simulated)
-function createThrowAllTask() {
-  return {
-    name: "throwall",
-    args: [],
-    execute: async () => {
-      bot.chat("📦 Throwing all items");
-      await bot.waitForTicks(20);
-    }
-  };
-}
-
-// -------------------- QUEUE EXECUTION --------------------
-async function runQueue() {
-  if (isRunning) {
-    bot.chat("⚠️ Queue already running.");
-    return;
+// Example risky operation: coordinate validation
+function validateCoordinates(x, y, z) {
+  if (![x, y, z].every(isValidNumber)) {
+    throw new Error("Invalid coordinates provided");
   }
-
-  if (taskQueue.length === 0) {
-    bot.chat("📭 Queue is empty.");
-    return;
-  }
-
-  isRunning = true;
-  bot.chat(`▶️ Running ${taskQueue.length} tasks...`);
-
-  while (taskQueue.length > 0 && isRunning) {
-    const task = taskQueue.shift();
-
-    try {
-      bot.chat(`➡️ Executing task: ${task.name}`);
-      await task.execute();
-    } catch (err) {
-      console.log(`Task failed: ${task.name}`, err);
-      bot.chat(`⚠️ Task failed: ${task.name} (skipped)`);
-    }
-  }
-
-  isRunning = false;
-  bot.chat("✅ Task queue finished.");
 }
 
 // -------------------- CHAT COMMANDS --------------------
 bot.on("chat", (username, message) => {
   if (username === bot.username) return;
 
-  const args = message.split(" ");
-
-  // Queue commands
-  if (args[0] === ".queue") {
-    const type = args[1];
-
-    if (type === "come" && args.length === 5) {
-      const [x, y, z] = args.slice(2).map(Number);
-      taskQueue.push(createMoveTask(x, y, z));
-      bot.chat("📌 Move task added to queue.");
+  try {
+    // Simple hello command (safe)
+    if (message === ".hello") {
+      safeChat(`Hello ${username}! I am your helper bot 🤝`);
       return;
     }
 
-    if (type === "mine" && args[2] === "area") {
-      const radius = parseInt(args[3]) || 5;
-      taskQueue.push(createMineTask(radius));
-      bot.chat("📌 Mine task added to queue.");
+    // Example risky command: teleport (validation demo)
+    if (message.startsWith(".tp")) {
+      const parts = message.split(" ");
+      const x = Number(parts[1]);
+      const y = Number(parts[2]);
+      const z = Number(parts[3]);
+
+      validateCoordinates(x, y, z);
+
+      if (!bot.entity) {
+        throw new Error("Bot entity not available");
+      }
+
+      // This is just a simulated risky action
+      safeChat(`📍 Teleporting to (${x}, ${y}, ${z})`);
       return;
     }
 
-    if (type === "throwall") {
-      taskQueue.push(createThrowAllTask());
-      bot.chat("📌 Throw-all task added to queue.");
-      return;
-    }
+  } catch (err) {
+    // User-facing message
+    safeChat(`⚠️ Action failed: ${err.message}`);
 
-    bot.chat("❌ Invalid queue command.");
-  }
-
-  // Run queue
-  if (message === ".run") {
-    runQueue();
-  }
-
-  // Stop & clear
-  if (message === ".stop") {
-    isRunning = false;
-    taskQueue.length = 0;
-    bot.chat("🛑 Queue stopped and cleared.");
+    // Developer-facing log
+    console.error("Command handling error:", err.message);
   }
 });
