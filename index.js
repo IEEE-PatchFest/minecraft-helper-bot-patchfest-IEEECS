@@ -1,9 +1,10 @@
 // minecraft-helper-bot / index.js
-// PatchFest Minecraft Helper Bot
-// Features: Area mining + tool validation
+// Feature: Action recording & replay system
 
 require("dotenv").config();
 const mineflayer = require("mineflayer");
+const fs = require("fs");
+const path = require("path");
 
 // -------------------- BOT SETUP --------------------
 const bot = mineflayer.createBot({
@@ -12,139 +13,106 @@ const bot = mineflayer.createBot({
   username: process.env.MC_USERNAME || "PatchFestBot"
 });
 
-// -------------------- STATE --------------------
-let isMining = false;
+// -------------------- RECORDING STATE --------------------
+let isRecording = false;
+let recordingInterval = null;
+let recordingData = [];
+let lastRecordTime = null;
+
+const RECORD_DIR = path.join(__dirname, "recordings");
+const RECORD_FILE = path.join(RECORD_DIR, "replay.json");
 
 // -------------------- BOT EVENTS --------------------
 bot.once("spawn", () => {
-  console.log("🤖 Bot successfully spawned into the world!");
-  bot.chat("🤖 Helper bot online! Commands: .hello | .mine <radius> | .stop");
+  console.log("🤖 Bot spawned");
+  bot.chat("🤖 Bot online! Commands: .record start | .record stop | .replay");
 });
 
 bot.on("error", (err) => console.error("Bot error:", err));
-bot.on("end", () => {
-  isMining = false;
-  console.log("Bot disconnected");
-});
+bot.on("end", () => console.log("Bot disconnected"));
 
-// -------------------- TOOL MAPPING --------------------
-const TOOL_MAP = {
-  pickaxe: ["stone", "coal_ore", "iron_ore", "gold_ore", "diamond_ore", "cobblestone"],
-  shovel: ["dirt", "sand", "gravel", "clay"],
-  axe: ["oak_log", "birch_log", "spruce_log", "jungle_log", "acacia_log"]
-};
-
-function getRequiredTool(blockName) {
-  for (const tool in TOOL_MAP) {
-    if (TOOL_MAP[tool].includes(blockName)) {
-      return tool;
-    }
-  }
-  return null;
-}
-
-function findToolInInventory(toolType) {
-  return bot.inventory.items().find(item =>
-    item.name.includes(toolType)
-  );
-}
-
-// -------------------- MINING LOGIC --------------------
-async function mineArea(radius = 5) {
-  if (isMining) {
-    bot.chat("⛏️ Already mining. Use .stop to cancel.");
+// -------------------- RECORDING LOGIC --------------------
+function startRecording() {
+  if (isRecording) {
+    bot.chat("⚠️ Already recording.");
     return;
   }
 
-  isMining = true;
-  bot.chat(`⛏️ Mining blocks within radius ${radius}...`);
-
-  const origin = bot.entity.position;
-  const targets = [];
-
-  // Scan nearby blocks
-  for (let x = -radius; x <= radius; x++) {
-    for (let y = -2; y <= 2; y++) {
-      for (let z = -radius; z <= radius; z++) {
-        if (!isMining) break;
-
-        const pos = origin.offset(x, y, z);
-        const block = bot.blockAt(pos);
-
-        if (block && block.name !== "air") {
-          targets.push(block);
-        }
-      }
-    }
+  if (!fs.existsSync(RECORD_DIR)) {
+    fs.mkdirSync(RECORD_DIR);
   }
 
-  // Mine nearest blocks first
-  targets.sort(
-    (a, b) =>
-      a.position.distanceTo(origin) - b.position.distanceTo(origin)
-  );
+  isRecording = true;
+  recordingData = [];
+  lastRecordTime = Date.now();
 
-  for (const block of targets) {
-    if (!isMining) {
-      bot.chat("🛑 Mining stopped.");
-      break;
-    }
+  bot.chat("⏺️ Recording started.");
 
-    // Skip unreachable blocks
-    if (block.position.distanceTo(bot.entity.position) > 4.5) continue;
+  recordingInterval = setInterval(() => {
+    const now = Date.now();
+    const delay = now - lastRecordTime;
+    lastRecordTime = now;
 
-    const requiredTool = getRequiredTool(block.name);
+    const pos = bot.entity.position;
 
-    if (requiredTool) {
-      const tool = findToolInInventory(requiredTool);
-
-      if (!tool) {
-        bot.chat(`⚠️ Cannot mine ${block.name}. Missing ${requiredTool}.`);
-        continue;
+    recordingData.push({
+      delay,
+      position: {
+        x: pos.x,
+        y: pos.y,
+        z: pos.z
       }
+    });
+  }, 500);
+}
 
-      try {
-        await bot.equip(tool, "hand");
-      } catch {
-        bot.chat(`⚠️ Failed to equip ${requiredTool}.`);
-        continue;
-      }
-    }
-
-    try {
-      bot.chat(
-        `⛏️ Mining ${block.name} at (${Math.floor(block.position.x)}, ${Math.floor(
-          block.position.y
-        )}, ${Math.floor(block.position.z)})`
-      );
-
-      await bot.dig(block);
-      await bot.waitForTicks(5);
-    } catch (err) {
-      console.log(`⚠️ Mining failed for ${block.name}`);
-    }
+function stopRecording() {
+  if (!isRecording) {
+    bot.chat("⚠️ Not recording.");
+    return;
   }
 
-  isMining = false;
-  bot.chat("✅ Mining operation completed.");
+  clearInterval(recordingInterval);
+  isRecording = false;
+
+  fs.writeFileSync(RECORD_FILE, JSON.stringify(recordingData, null, 2));
+  bot.chat("⏹️ Recording stopped and saved.");
+}
+
+async function replayRecording() {
+  if (!fs.existsSync(RECORD_FILE)) {
+    bot.chat("⚠️ No recording found.");
+    return;
+  }
+
+  const data = JSON.parse(fs.readFileSync(RECORD_FILE));
+  bot.chat("▶️ Replaying recording...");
+
+  for (const step of data) {
+    await new Promise((res) => setTimeout(res, step.delay));
+    bot.entity.position.set(
+      step.position.x,
+      step.position.y,
+      step.position.z
+    );
+  }
+
+  bot.chat("✅ Replay finished.");
 }
 
 // -------------------- CHAT COMMANDS --------------------
 bot.on("chat", (username, message) => {
   if (username === bot.username) return;
 
-  if (message === ".hello") {
-    bot.chat(`Hello ${username}! I am your helper bot 🤝`);
+  if (message === ".record start") {
+    startRecording();
   }
 
-  if (message.startsWith(".mine")) {
-    const parts = message.split(" ");
-    const radius = parseInt(parts[1]) || 5;
-    mineArea(radius);
+  if (message === ".record stop") {
+    stopRecording();
   }
 
-  if (message === ".stop") {
-    isMining = false;
-    bot.chat("🛑 Stop command received.");
+  if (message === ".replay") {
+    replayRecording();
   }
 });
