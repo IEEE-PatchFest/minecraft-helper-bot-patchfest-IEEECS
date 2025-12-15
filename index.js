@@ -18,10 +18,31 @@ bot.once("spawn", () => {
 
 // Basic chat command listener
 bot.on("chat", (username, message) => {
-
   if (username === bot.username) return; // ignore itself
 
+  // .hello command
   if (message === ".hello") {
     bot.chat(`Hello ${username}! I am your helper bot 🤝`);
+    return;
+  }
+
+  // .help command
+  if (message === ".help") {
+    bot.whisper(
+      username,
+      [
+        "📘 Helper Bot Commands",
+        "----------------------",
+        ".help   - Show this help menu",
+        ".hello  - Get a greeting from the bot",
+        "",
+        "🚧 Coming Soon",
+        "--------------",
+        ".stats  - View your player stats",
+        ".time   - Show server time",
+        ".home   - Teleport to home",
+        ".trade  - Trade with players"
+      ].join("\n")
+    );
   }
 });
