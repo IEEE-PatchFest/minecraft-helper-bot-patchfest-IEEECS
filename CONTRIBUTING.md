@@ -1,53 +1,32 @@
-# Contributing to Minecraft Helper Bot
+# Contributing to PatchFest Bot
 
-Thank you for your interest in contributing! 🎉  
-This project is part of the PatchFest open source contribution sprint.
+Thank you for your interest in contributing! We welcome help from the community.
 
----
+## How to Contribute
 
-## 🧾 How to Contribute
+1.  **Fork the Project**: Click the "Fork" button on GitHub to create your own copy.
+2.  **Create a Branch**: Always work on a new branch for your feature or fix.
+    ```bash
+    git checkout -b feat/your-feature-name
+    ```
+3.  **Make Changes**: Write your code and test it.
+4.  **Commit Changes**: Use clear commit messages.
+    ```bash
+    git commit -m "feat: added new command"
+    ```
+5.  **Push to GitHub**:
+    ```bash
+    git push origin feat/your-feature-name
+    ```
+6.  **Open a Pull Request**: Go to the original repository and click "New Pull Request".
 
-### 1. Choose an Issue
-Check the Issues tab and comment `I would like to work on this` to claim it.
+## Branching Guidelines
+* `feat/` - For new features (e.g., `feat/follow-command`)
+* `fix/` - For bug fixes (e.g., `fix/crash-error`)
+* `docs/` - For documentation updates (e.g., `docs/readme-update`)
 
-### 2. Create a Branch
-Use the format:
-feature/<issue-number>-<short-name>
-
-Example:
-feature/12-follow-command
-
-### 3. Submit a Pull Request
-When finished, submit a PR with:
-• Summary of what you implemented  
-• Screenshots / logs if needed  
-• Mention the issue: `Closes #12`
-
----
-
-## Code Style & Rules
-• Keep code modular and clean  
-• Do not commit `.env` or private configs  
-• Avoid pushing broken or unstable builds  
-• Use clear and descriptive commit messages
-
-Suggested format:
-type(scope): description
-
-Examples:
-- feat(movement): add follow command
-- fix(inventory): resolve null crash in throwall
-- docs: add contributing guidelines
-
----
-
-## PR Review Process
-1. Repository maintainer reviews and comments
-2. Requested changes are applied (if any)
-3. PR is approved and merged 🎉
-
----
-
-## Need Help?
-Ask questions in the Issue discussion thread.
-Be respectful, helpful & collaborative.
+## Labels
+Please use the appropriate labels on your Pull Requests:
+* `enhancement`: New features
+* `bug`: Something isn't working
+* `documentation`: Improvements to docs
