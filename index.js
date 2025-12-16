@@ -1,5 +1,6 @@
 require('dotenv').config();
 const mineflayer = require('mineflayer');
+const { safeMine } = require('./lib/safeMining');
 const TaskQueue = require('./lib/taskQueue');
 
 const bot = mineflayer.createBot({
@@ -61,19 +62,23 @@ function createTaskFromCommand(commandString, requestedBy) {
         onProgress({ percent: Math.round((i/total)*100) });
       }
     };
-  } else if (name === 'mine') {
-    const sub = args[0] || 'single';
-    const amount = Number(args[1] || 1);
-    base.execute = async (bot, signal, onProgress) => {
-      onProgress({ step: 'start', detail: `mining ${sub} x${amount}` });
-      if (bot && bot.chat) bot.chat(`Mining ${sub} x${amount} (requested by ${requestedBy})`);
-      const total = Math.max(3, amount*2);
-      for (let i=1;i<=total;i++){
-        if (signal && signal.aborted) throw new Error('aborted');
-        await sleep(600, signal);
-        onProgress({ percent: Math.round((i/total)*100) });
-      }
-    };
+   } else if (name === 'mine') {
+  const sub = args[0] || 'single';
+  const amount = Number(args[1] || 1);
+  base.execute = async (bot, signal, onProgress) => {
+    onProgress({ step: 'start', detail: `mining ${sub} x${amount}` });
+    if (bot && bot.chat) bot.chat(`Mining ${sub} x${amount} (requested by ${requestedBy})`);
+
+    const target = bot.blockAt(bot.entity.position.offset(0, -1, 0));
+    if (!target) {
+      bot.chat('No block below to mine.');
+      return;
+    }
+
+    await safeMine(bot, target);
+    onProgress({ percent: 100 });
+  };
+   
   } else if (name === 'throwall') {
     base.execute = async (bot, signal, onProgress) => {
       onProgress({ step: 'start', detail: 'throwing all items' });
